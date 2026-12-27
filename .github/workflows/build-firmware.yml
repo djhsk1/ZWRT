@@ -22,11 +22,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        device:
-          - zte_zxslc-sr1010
-          - star_sg350h
+        include:
+          - device: zte_zxslc-sr1010
+            diagnostics: >-
+              zte-ops luci-app-zte-ops luci-i18n-zte-ops-zh-cn
+              zte-ip6-mtu luci-app-zte-ip6-mtu luci-i18n-zte-ip6-mtu-zh-cn
+          - device: star_sg350h
+            diagnostics: ''
     env:
       DEVICE: ${{ matrix.device }}
+      DIAGNOSTIC_PACKAGES: ${{ matrix.diagnostics }}
       MESH_PACKAGES: zmeshd zmeshd-ir zmesh-ctl luci-app-zmesh luci-i18n-zmesh-zh-cn
     steps:
       - name: Free disk space
@@ -76,9 +81,12 @@ jobs:
           CONFIG_PACKAGE_luci-app-zmesh=y
           CONFIG_PACKAGE_luci-i18n-zmesh-zh-cn=y
           EOF
+          for pkg in $DIAGNOSTIC_PACKAGES; do
+            echo "CONFIG_PACKAGE_${pkg}=y" >> .config
+          done
           make defconfig
           grep -Fx "CONFIG_TARGET_zte_zx279133_DEVICE_${DEVICE}=y" .config
-          for pkg in luci-app-zte-iptv luci-i18n-zte-iptv-zh-cn $MESH_PACKAGES; do
+          for pkg in luci-app-zte-iptv luci-i18n-zte-iptv-zh-cn $MESH_PACKAGES $DIAGNOSTIC_PACKAGES; do
             grep -Fx "CONFIG_PACKAGE_${pkg}=y" .config
           done
 
@@ -96,7 +104,7 @@ jobs:
           done
           images=(bin/targets/zte/zx279133/*"${DEVICE}"-squashfs-sysupgrade.bin)
           test -s "${images[0]}"
-          for pkg in luci-app-zte-iptv luci-i18n-zte-iptv-zh-cn $MESH_PACKAGES; do
+          for pkg in luci-app-zte-iptv luci-i18n-zte-iptv-zh-cn $MESH_PACKAGES $DIAGNOSTIC_PACKAGES; do
             grep -E "^${pkg}[[:space:]]" bin/targets/zte/zx279133/*.manifest
           done
 
@@ -154,6 +162,7 @@ jobs:
 
           ## Built-in packages
           - Both images include IPTV and ZMesh with the LuCI interface and Chinese translation.
+          - SR1010 also includes NPU traffic diagnostics and IPv6 path MTU detection with Chinese LuCI pages.
           - The ZMesh APKs are also attached separately. ARM32 kernel compatibility is enabled.
 
           ## Sources
