@@ -18,7 +18,7 @@ for i in zmeshd zmesh-backhaul; do
 	     s#=/var/run/zmesh#=$T/run#; s#sleep 1#:#" "$FILES/$i.init" > "$T/${i#zmesh-}"
 done
 
-policy=wired
+_bh_policy=wired
 clients=
 config_load() { :; }
 config_foreach() { [ "$2" != client ] || for i in $clients; do "$1" "$i"; done; }
@@ -30,7 +30,7 @@ config_get() {
 	c2.pinned_band|c4.pinned_band) eval "$1=5g"; return ;;
 	esac
 	case "$3" in
-	backhaul_policy) eval "$1=\$policy" ;;
+	backhaul_policy) eval "$1=\$_bh_policy" ;;
 	mesh_key) eval "$1=0123456789" ;;
 	*) eval "$1=\${4:-}" ;;
 	esac
@@ -43,22 +43,23 @@ procd_set_param() { :; }
 procd_close_instance() { :; }
 
 given() { # policy: what zmeshd gets
-	policy=$1
+	_bh_policy=$1
 	: > "$T/log"
 	(. "$T/zmeshd"; generate_json_config)
 	grep -o '"backhaul_policy": "[a-z]*"' "$T/run/zmeshd.json" | cut -d'"' -f4
 }
 watcher() {
-	policy=$1
+	_bh_policy=$1
 	: > "$T/log"; : > "$T/procd"
 	(. "$T/backhaul"; start_service; service_started)
 	grep -c start "$T/procd" || true
 }
 
-# Not installed: wired only, and the log says why
+# Not installed: keep policy for EasyMesh WDS, clear 802.11s mesh_id/mesh_key, and log why
 [ "$(given wired)" = wired ] && [ ! -s "$T/log" ] || fail "wired"
-[ "$(given auto)" = wired ] || fail "auto without the package"
-grep -q 'needs the package zmesh-backhaul' "$T/log" || fail "no message of zmeshd"
+[ "$(given auto)" = auto ] || fail "auto without the package"
+grep -q '"mesh_id": ""' "$T/run/zmeshd.json" && grep -q '"mesh_key": ""' "$T/run/zmeshd.json" || fail "802.11s creds not cleared"
+grep -q 'using EasyMesh WDS only' "$T/log" || fail "no message of zmeshd"
 [ "$(watcher auto)" = 0 ] && grep -q 'zmesh-backhaul is not installed' "$T/log" || fail "watcher without the package"
 [ ! -e "$T/mark" ] || fail "mark"
 [ "$(watcher wired)" = 0 ] && [ ! -s "$T/log" ] || fail "message for wired"
